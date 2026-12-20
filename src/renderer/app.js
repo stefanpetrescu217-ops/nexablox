@@ -230,6 +230,7 @@ function randomNiceColor() {
 const state = {
   ws: null,
   playerId: null,
+  isAdmin: false,
   world: null,
   mode: 'play', // 'play' | 'studio'
   studioTool: 'select', // 'select' | 'place'
@@ -1177,6 +1178,10 @@ function joinWorld(worldId, mode = 'play') {
 
   const applyWelcomeState = (msg) => {
     state.playerId = msg.playerId;
+    if (typeof msg.isAdmin === 'boolean') {
+      state.isAdmin = msg.isAdmin;
+      applyAdminVisibility();
+    }
     state.world = msg.world;
     state.selectedBlockId = null;
     state.transitioningLevel = false;
@@ -2631,9 +2636,18 @@ if (el.pwaPromptBtn) {
   });
 }
 
+function applyAdminVisibility() {
+  const showAdmin = Boolean(state.isAdmin);
+  if (el.hubApprovalsBtn) el.hubApprovalsBtn.classList.toggle('hidden', !showAdmin);
+  if (el.ctxDeleteBtn) el.ctxDeleteBtn.classList.toggle('hidden', !showAdmin);
+  if (el.saveWorldBtn && !showAdmin) el.saveWorldBtn.classList.add('hidden');
+}
+
 // --- Startup Initialization ---
 async function init() {
   el.playerColor.value = state.avatarConfig.torsoColor || randomNiceColor();
+  state.isAdmin = Boolean(window.bloxforgeAPI) || location.hostname === '127.0.0.1' || location.hostname === 'localhost';
+  applyAdminVisibility();
 
   if (window.bloxforgeAPI) {
     try {

@@ -205,6 +205,14 @@ async function run() {
     assert.ok(lv2Data.world.blocks.length > lv1Data.world.blocks.length, 'Level 2 should have more blocks');
     assert.ok(lv5Data.world.blocks.length > lv2Data.world.blocks.length, 'Level 5 should be longer than Level 2');
 
+    // 6. Laptop-only admin firewall checks
+    assert.strictEqual(server.isLocalAdmin({ socket: { remoteAddress: '127.0.0.1' }, headers: {} }), true);
+    assert.strictEqual(server.isLocalAdmin({ socket: { remoteAddress: '::1' }, headers: {} }), true);
+    assert.strictEqual(server.isLocalAdmin({ socket: { remoteAddress: '192.168.1.55' }, headers: {} }), false);
+    assert.strictEqual(server.isLocalAdmin({ socket: { remoteAddress: '127.0.0.1' }, headers: { 'x-forwarded-for': '8.8.8.8' } }), false);
+    const healthData = await (await fetch(`${baseUrl}/api/health`)).json();
+    assert.strictEqual(healthData.isAdmin, true);
+
     console.log('ALL SERVER & MULTIPLAYER TESTS PASSED');
   } finally {
     await server.stop();

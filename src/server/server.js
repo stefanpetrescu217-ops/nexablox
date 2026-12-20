@@ -174,6 +174,13 @@ class BloxForgeServer {
     });
   }
 
+  isLocalAdmin(req) {
+    if (!req) return false;
+    if (req.headers && req.headers['x-forwarded-for']) return false;
+    const addr = String((req.socket && req.socket.remoteAddress) || '').trim();
+    return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
+  }
+
   handleHttp(req, res) {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
@@ -191,7 +198,7 @@ class BloxForgeServer {
 
     if (req.method === 'GET' && url.pathname === '/api/health') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, port: this.port, ips: getLocalIPs() }));
+      res.end(JSON.stringify({ ok: true, port: this.port, ips: getLocalIPs(), isAdmin: this.isLocalAdmin(req) }));
       return;
     }
 
@@ -287,7 +294,7 @@ class BloxForgeServer {
     }
 
     if (req.method === 'GET' && url.pathname === '/api/worlds') {
-      const includeAll = url.searchParams.get('all') === '1';
+      const includeAll = url.searchParams.get('all') === '1' && this.isLocalAdmin(req);
       res.writeHead(200, {
         'Content-Type': 'application/json',
         'Cache-Control': 'no-store, no-cache, must-revalidate'
@@ -313,6 +320,11 @@ class BloxForgeServer {
     }
 
     if (req.method === 'POST' && url.pathname === '/api/worlds/delete') {
+      if (!this.isLocalAdmin(req)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Doar adminul de pe acest laptop poate sterge jocuri.' }));
+        return;
+      }
       this.readJsonBody(req)
         .then((body) => {
           const ok = this.store.delete(body.id);
@@ -332,6 +344,11 @@ class BloxForgeServer {
     }
 
     if (req.method === 'POST' && url.pathname === '/api/worlds/status') {
+      if (!this.isLocalAdmin(req)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Doar adminul de pe acest laptop poate aproba jocuri.' }));
+        return;
+      }
       this.readJsonBody(req)
         .then((body) => {
           const updated = this.store.setStatus(body.id, body.status);
@@ -383,7 +400,8 @@ class BloxForgeServer {
     res.end(JSON.stringify({ error: 'Not found' }));
   }
 
-  handleConnection(ws) {
+  handleConnection(ws, req) {
+    const isAdmin = this.isLocalAdmin(req);
     const playerId = crypto.randomBytes(4).toString('hex');
     let currentWorldId = null;
 
@@ -453,6 +471,7 @@ class BloxForgeServer {
             ? authedAcc.username
             : String(msg.name || `Player_${playerId.slice(0, 4)}`).trim().slice(0, 20) || 'Player',
           authenticated: Boolean(authedAcc),
+          isAdmin,
           color: avatar.torsoColor,
           avatar,
           hp: 100,
@@ -472,6 +491,7 @@ class BloxForgeServer {
         this.sendTo(ws, {
           type: 'welcome',
           playerId,
+          isAdmin,
           world,
           players: existingPlayers
         });
@@ -540,6 +560,10 @@ class BloxForgeServer {
       }
 
       const allowBlockEdit = () => {
+        if (!isAdmin) {
+          this.sendTo(ws, { type: 'error', message: 'Doar adminul de pe acest laptop poate modifica jocurile.' });
+          return false;
+        }
         if (now - fw.editWinStart >= 1000) {
           fw.editWinStart = now;
           fw.editCount = 0;
@@ -588,6 +612,10 @@ class BloxForgeServer {
       }
 
       if (msg.type === 'world:save') {
+        if (!isAdmin) {
+          this.sendTo(ws, { type: 'error', message: 'Doar adminul de pe acest laptop poate salva lumea.' });
+          return;
+        }
         const ok = this.store.save(currentWorldId);
         this.broadcastRoom(currentWorldId, {
           type: 'chat',
@@ -780,7 +808,7 @@ class BloxForgeServer {
     this.httpServer = httpServer;
     this.wss = new WebSocketServer({ server: this.httpServer, maxPayload: 64 * 1024 });
     this.wss.on('error', (err) => console.error('WSS error:', err.message));
-    this.wss.on('connection', (ws) => this.handleConnection(ws));
+    this.wss.on('connection', (ws, req) => this.handleConnection(ws, req));
     this.tickTimer = setInterval(() => this.broadcastTicks(), 50); // 20 Hz
 
     return this.port;
