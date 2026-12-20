@@ -54,20 +54,28 @@ export function stepPlayerPhysics(state, blocks, input, cameraYaw, dt, options =
     state.rotY = Math.atan2(-moveX, -moveZ);
   }
 
-  // Gravity & jump (supports daily Zero-G mode in Blox Rivals)
+  // Gravity & jump (true floaty Zero-G mode in Blox Rivals 13:10-18:10)
   let jumped = false;
   const zeroG = Boolean(options.zeroG);
-  const effectiveGravity = zeroG ? -1.6 : GRAVITY;
-  const effectiveJump = zeroG ? 20.0 : JUMP_VELOCITY;
-  state.velY += effectiveGravity * clampedDt;
-  if (input.jump && (state.grounded || (zeroG && state.pos[1] < 130))) {
-    state.velY = zeroG ? Math.min(20.0, state.velY + effectiveJump * clampedDt * 6) : effectiveJump;
-    if (state.grounded) state.velY = effectiveJump;
-    state.grounded = false;
-    jumped = true;
-  }
-  if (zeroG && state.pos[1] > 140 && state.velY > 0) {
-    state.velY = 0;
+  if (zeroG) {
+    state.velY -= 0.25 * clampedDt;
+    if (input.jump && state.pos[1] < 130) {
+      state.velY = Math.min(20.0, state.velY + 38.0 * clampedDt);
+      state.grounded = false;
+      jumped = state.grounded;
+    } else if (input.sprint && !state.grounded) {
+      state.velY = Math.max(-14.0, state.velY - 28.0 * clampedDt);
+    } else if (!state.grounded) {
+      state.velY *= Math.pow(0.35, clampedDt);
+    }
+    if (state.pos[1] > 140 && state.velY > 0) state.velY = 0;
+  } else {
+    state.velY += GRAVITY * clampedDt;
+    if (input.jump && state.grounded) {
+      state.velY = JUMP_VELOCITY;
+      state.grounded = false;
+      jumped = true;
+    }
   }
 
   let hitHazard = false;
