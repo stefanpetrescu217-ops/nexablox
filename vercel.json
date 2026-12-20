@@ -1,5 +1,6 @@
 {
   "version": 2,
+  "framework": null,
   "installCommand": "npm install --ignore-scripts",
   "buildCommand": "npm run mobile:prepare",
   "outputDirectory": "www",
