@@ -239,6 +239,7 @@ const state = {
   blocks: [],
   blockMeshes: new Map(), // id -> THREE.Mesh
   remotePlayers: new Map(), // id -> { info, avatar }
+  rivalsBots: new Map(), // id -> bot state (exclusively for Blox Rivals when no real players are online)
   localAvatar: null,
   avatarConfig: loadSavedAvatar(),
   hp: 100,
@@ -922,6 +923,14 @@ function renderIQQuestion() {
   });
 }
 
+function isRivalsZeroGActive() {
+  if (!state.world) return false;
+  const baseId = state.world.baseWorldId || state.world.id;
+  if (baseId !== 'rivals') return false;
+  const hour = new Date().getHours();
+  return hour >= 15 && hour < 20;
+}
+
 // --- Mode & Tool Switching ---
 function updateGameModeHUD() {
   const gm = state.world ? state.world.gameMode : 'sandbox';
@@ -935,7 +944,8 @@ function updateGameModeHUD() {
   el.iqHud.classList.toggle('hidden', !(gm === 'iq' && isPlay));
   el.hpBarFill.style.width = `${Math.max(0, Math.min(100, state.hp))}%`;
   el.hpBarText.textContent = `HP: ${state.hp} / 100`;
-  el.rivalsStats.textContent = `Eliminari: ${state.kills} | Decese: ${state.deaths} | 🔍 Scope: Q`;
+  const zeroGTag = isRivalsZeroGActive() ? ' | 🌌 ZERO-G ACTIV!' : ' | 🪐 Zero-G: 15:00–20:00';
+  el.rivalsStats.textContent = `Eliminari: ${state.kills} | Decese: ${state.deaths} | 🔍 Scope: Q${zeroGTag}`;
   el.coinScore.textContent = String(state.score);
   el.speedrunBest.textContent = state.speedrunBest > 0 ? `${state.speedrunBest.toFixed(2)}s` : '--';
   if (touchControls) {
@@ -998,10 +1008,10 @@ function appendChatLine({ name, color, text, system }) {
 
 function refreshPlayerList() {
   el.playerList.innerHTML = '';
-  const total = 1 + state.remotePlayers.size;
+  const total = 1 + state.remotePlayers.size + state.rivalsBots.size;
   el.onlineCountBadge.textContent = `${total} online`;
 
-  const addEntry = (name, color, isMe, info = {}) => {
+  const addEntry = (name, color, isMe, info = {}, isBot = false) => {
     const li = document.createElement('li');
     const dot = document.createElement('span');
     dot.className = 'player-dot';
@@ -1011,10 +1021,10 @@ function refreshPlayerList() {
     let stat = '';
     if (gm === 'rivals') stat = ` [${isMe ? state.kills : info.kills || 0}K]`;
     else if (gm === 'social') stat = ` [${isMe ? state.score : info.score || 0}pts]`;
-    label.textContent = (isMe ? `${name} (Tu)` : name) + stat;
+    label.textContent = (isMe ? `${name} (Tu)` : isBot ? `🤖 ${name}` : name) + stat;
     li.appendChild(dot);
     li.appendChild(label);
-    if (!isMe) {
+    if (!isMe && !isBot) {
       const addFBtn = document.createElement('button');
       addFBtn.className = 'ingame-add-friend';
       addFBtn.textContent = '+ Friend';
@@ -1026,7 +1036,10 @@ function refreshPlayerList() {
 
   addEntry(el.playerName.value || 'Player', state.avatarConfig.torsoColor || el.playerColor.value, true);
   for (const rp of state.remotePlayers.values()) {
-    addEntry(rp.info.name, rp.info.color, false, rp.info);
+    addEntry(rp.info.name, rp.info.color, false, rp.info, false);
+  }
+  for (const bot of state.rivalsBots.values()) {
+    addEntry(bot.info.name, bot.info.color, false, bot.info, true);
   }
 }
 
@@ -1114,7 +1127,8 @@ function fireRivalsBlaster() {
   let bestDist = maxWallDist;
   let hitPointVec = raycaster.ray.origin.clone().addScaledVector(raycaster.ray.direction, Math.min(80, maxWallDist));
 
-  // Check remote player bounding boxes
+  // Check remote player + Rivals AI bot bounding boxes
+  let hitBotId = null;
   const pBox = new THREE.Box3();
   const hitPt = new THREE.Vector3();
   for (const [pid, rp] of state.remotePlayers.entries()) {
@@ -1128,6 +1142,24 @@ function fireRivalsBlaster() {
       if (d < bestDist) {
         bestDist = d;
         hitPlayerId = pid;
+        hitBotId = null;
+        hitPointVec = hitPt.clone();
+      }
+    }
+  }
+  for (const [bid, bot] of state.rivalsBots.entries()) {
+    if (bot.respawnTimer > 0) continue;
+    const pos = bot.avatar.root.position;
+    pBox.set(
+      new THREE.Vector3(pos.x - 0.8, pos.y - 1.15, pos.z - 0.8),
+      new THREE.Vector3(pos.x + 0.8, pos.y + 1.4, pos.z + 0.8)
+    );
+    if (raycaster.ray.intersectBox(pBox, hitPt)) {
+      const d = raycaster.ray.origin.distanceTo(hitPt);
+      if (d < bestDist) {
+        bestDist = d;
+        hitBotId = bid;
+        hitPlayerId = null;
         hitPointVec = hitPt.clone();
       }
     }
@@ -1140,6 +1172,34 @@ function fireRivalsBlaster() {
   ];
   const hitPoint = [hitPointVec.x, hitPointVec.y, hitPointVec.z];
 
+  if (hitBotId) {
+    const bot = state.rivalsBots.get(hitBotId);
+    spawnLaserBeam(origin, hitPoint, state.avatarConfig.torsoColor || '#38bdf8');
+    sound.playShoot();
+    sound.playHit();
+    if (bot) {
+      bot.hp -= 50;
+      if (bot.hp <= 0) {
+        state.kills += 1;
+        bot.respawnTimer = 3.0;
+        bot.avatar.root.visible = false;
+        sound.playElim();
+        showToast(`ELIMINARE ${bot.info.name}! +1 Kill`, 1600);
+        updateGameModeHUD();
+        refreshPlayerList();
+      } else {
+        showToast(`Lovitura Sniper pe ${bot.info.name}! -50 HP`, 900);
+      }
+    }
+    return;
+  }
+
+  if (!state.ws || state.ws.readyState !== WebSocket.OPEN) {
+    spawnLaserBeam(origin, hitPoint, state.avatarConfig.torsoColor || '#38bdf8');
+    sound.playShoot();
+    return;
+  }
+
   sendWS({
     type: 'rivals:shoot',
     origin,
@@ -1148,12 +1208,61 @@ function fireRivalsBlaster() {
   });
 }
 
+const RIVALS_BOT_DEFS = [
+  { id: 'bot-alex', name: 'Bot_Alex [BOT]', color: '#ef4444', hat: 'cap', face: 'robot', accessory: 'cape', start: [14, 1.5, -8] },
+  { id: 'bot-luna', name: 'Bot_Luna [BOT]', color: '#a855f7', hat: 'visor', face: 'cool', accessory: 'wings', start: [-14, 1.5, -10] },
+  { id: 'bot-max', name: 'Bot_Max [BOT]', color: '#22c55e', hat: 'hair', face: 'robot', accessory: 'backpack', start: [10, 1.5, 10] }
+];
+
+function clearRivalsBots() {
+  for (const bot of state.rivalsBots.values()) {
+    playersGroup.remove(bot.avatar.root);
+    disposeAvatar(bot.avatar);
+  }
+  state.rivalsBots.clear();
+}
+
+function syncRivalsBots() {
+  const baseId = state.world ? (state.world.baseWorldId || state.world.id) : '';
+  const shouldHaveBots = baseId === 'rivals' && state.remotePlayers.size === 0;
+  if (!shouldHaveBots) {
+    if (state.rivalsBots.size > 0) clearRivalsBots();
+    return;
+  }
+  if (state.rivalsBots.size > 0) return;
+
+  for (const def of RIVALS_BOT_DEFS) {
+    const avatar = createAvatar({
+      name: def.name,
+      color: def.color,
+      avatar: { hat: def.hat, face: def.face, accessory: def.accessory, torsoColor: def.color, hatColor: '#0f172a', accessoryColor: def.color },
+      hasBlaster: true
+    });
+    avatar.root.position.set(def.start[0], def.start[1], def.start[2]);
+    playersGroup.add(avatar.root);
+    state.rivalsBots.set(def.id, {
+      info: { name: def.name, color: def.color, kills: 0 },
+      avatar,
+      hp: 100,
+      baseY: def.start[1],
+      pos: [...def.start],
+      target: [(Math.random() - 0.5) * 34, def.start[1], (Math.random() - 0.5) * 34],
+      respawnTimer: 0,
+      shootTimer: 1.5 + Math.random() * 2.5,
+      jumpTimer: Math.random() * 3,
+      jumpY: 0,
+      jumpVel: 0
+    });
+  }
+}
+
 function clearRemotePlayers() {
   for (const rp of state.remotePlayers.values()) {
     playersGroup.remove(rp.avatar.root);
     disposeAvatar(rp.avatar);
   }
   state.remotePlayers.clear();
+  clearRivalsBots();
   if (state.localAvatar) {
     playersGroup.remove(state.localAvatar.root);
     disposeAvatar(state.localAvatar);
@@ -1250,6 +1359,7 @@ function joinWorld(worldId, mode = 'play') {
     el.gameView.classList.remove('hidden');
     resizeViewport();
     setMode(mode);
+    syncRivalsBots();
     refreshInspector();
     refreshPlayerList();
     updateGameModeHUD();
@@ -1316,6 +1426,7 @@ function joinWorld(worldId, mode = 'play') {
         av.targetPos.set(p.pos[0], p.pos[1], p.pos[2]);
         playersGroup.add(av.root);
         state.remotePlayers.set(p.id, { info: p, avatar: av });
+        syncRivalsBots();
         refreshPlayerList();
       }
       return;
@@ -1406,6 +1517,7 @@ function joinWorld(worldId, mode = 'play') {
       if (rp) {
         playersGroup.remove(rp.avatar.root);
         state.remotePlayers.delete(msg.playerId);
+        syncRivalsBots();
         refreshPlayerList();
       }
       return;
@@ -2320,7 +2432,8 @@ function animate(now) {
   // Step local player physics (paused while Victory / Next Level overlay is open)
   const overlayVisible = el.levelCompleteOverlay && !el.levelCompleteOverlay.classList.contains('hidden');
   if (state.localAvatar && !overlayVisible) {
-    const events = stepPlayerPhysics(state.physics, state.blocks, state.input, state.camera.yaw, dt);
+    const zeroGActive = isRivalsZeroGActive();
+    const events = stepPlayerPhysics(state.physics, state.blocks, state.input, state.camera.yaw, dt, { zeroG: zeroGActive });
 
     if (events.jumped) sound.playJump();
     if (events.bounced) sound.playBounce();
@@ -2490,6 +2603,80 @@ function animate(now) {
     rp.avatar.root.position.lerp(rp.avatar.targetPos, Math.min(1, dt * 14));
     rp.avatar.root.rotation.y = rp.avatar.targetRotY;
     animateAvatar(rp.avatar, rp.avatar.animState, dt);
+  }
+
+  // Update Blox Rivals AI bots (active only in rivals when no real players are online)
+  if (state.rivalsBots.size > 0 && state.localAvatar) {
+    for (const bot of state.rivalsBots.values()) {
+      if (bot.respawnTimer > 0) {
+        bot.respawnTimer -= dt;
+        if (bot.respawnTimer <= 0) {
+          bot.hp = 100;
+          bot.pos = [(Math.random() - 0.5) * 32, bot.baseY, (Math.random() - 0.5) * 32];
+          bot.avatar.root.position.set(bot.pos[0], bot.pos[1], bot.pos[2]);
+          bot.avatar.root.visible = true;
+        }
+        continue;
+      }
+      const dx = bot.target[0] - bot.pos[0];
+      const dz = bot.target[2] - bot.pos[2];
+      const dist = Math.hypot(dx, dz);
+      if (dist < 1.5) {
+        bot.target = [(Math.random() - 0.5) * 40, bot.baseY, (Math.random() - 0.5) * 38];
+      } else {
+        const speed = 7.2;
+        bot.pos[0] += (dx / dist) * speed * dt;
+        bot.pos[2] += (dz / dist) * speed * dt;
+        bot.avatar.root.rotation.y = Math.atan2(-(dx / dist), -(dz / dist));
+      }
+
+      bot.jumpTimer -= dt;
+      if (bot.jumpTimer <= 0 && bot.jumpY <= 0.01) {
+        bot.jumpVel = 12;
+        bot.jumpTimer = 2 + Math.random() * 3.5;
+      }
+      if (bot.jumpY > 0 || bot.jumpVel > 0) {
+        bot.jumpVel -= 26 * dt;
+        bot.jumpY += bot.jumpVel * dt;
+        if (bot.jumpY < 0) {
+          bot.jumpY = 0;
+          bot.jumpVel = 0;
+        }
+      }
+
+      bot.avatar.root.position.set(bot.pos[0], bot.baseY + bot.jumpY, bot.pos[2]);
+      animateAvatar(bot.avatar, bot.jumpY > 0.1 ? 'jump' : 'walk', dt);
+
+      if (state.mode === 'play') {
+        bot.shootTimer -= dt;
+        if (bot.shootTimer <= 0) {
+          bot.shootTimer = 2.6 + Math.random() * 2.5;
+          const bOrigin = [bot.pos[0], bot.baseY + bot.jumpY + 0.65, bot.pos[2]];
+          const pPos = state.physics.pos;
+          const targetPt = [
+            pPos[0] + (Math.random() - 0.5) * 4.5,
+            pPos[1] + (Math.random() - 0.5) * 2.2,
+            pPos[2] + (Math.random() - 0.5) * 4.5
+          ];
+          spawnLaserBeam(bOrigin, targetPt, bot.info.color);
+          if (Math.hypot(targetPt[0] - pPos[0], targetPt[2] - pPos[2]) < 1.2 && Math.abs(targetPt[1] - pPos[1]) < 1.6) {
+            state.hp = Math.max(0, state.hp - 10);
+            updateGameModeHUD();
+            sound.playHit();
+            if (state.hp <= 0) {
+              state.deaths += 1;
+              bot.info.kills += 1;
+              state.hp = 100;
+              respawnLocalPlayer();
+              sound.playHazard();
+              showToast(`Eliminat de ${bot.info.name}! Respawn...`, 1600);
+              updateGameModeHUD();
+              refreshPlayerList();
+            }
+          }
+        }
+      }
+    }
   }
 
   renderer.render(scene, camera);

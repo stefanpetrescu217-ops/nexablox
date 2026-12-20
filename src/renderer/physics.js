@@ -2,8 +2,8 @@
 export const PLAYER_HALF_W = 0.48;
 export const PLAYER_HALF_H = 1.15;
 
-const GRAVITY = -32;
-const JUMP_VELOCITY = 80.0;
+const GRAVITY = -22;
+const JUMP_VELOCITY = 110.0;
 const BOUNCE_VELOCITY = 80.0;
 
 function aabbOverlap(pMin, pMax, bMin, bMax) {
@@ -27,7 +27,7 @@ function getBlockBounds(b) {
   };
 }
 
-export function stepPlayerPhysics(state, blocks, input, cameraYaw, dt) {
+export function stepPlayerPhysics(state, blocks, input, cameraYaw, dt, options = {}) {
   const clampedDt = Math.min(dt, 0.05);
   const moveSpeed = input.sprint ? 12.5 : 8.0;
 
@@ -54,13 +54,20 @@ export function stepPlayerPhysics(state, blocks, input, cameraYaw, dt) {
     state.rotY = Math.atan2(-moveX, -moveZ);
   }
 
-  // Gravity & jump
+  // Gravity & jump (supports daily Zero-G mode in Blox Rivals)
   let jumped = false;
-  state.velY += GRAVITY * clampedDt;
-  if (input.jump && state.grounded) {
-    state.velY = JUMP_VELOCITY;
+  const zeroG = Boolean(options.zeroG);
+  const effectiveGravity = zeroG ? -1.6 : GRAVITY;
+  const effectiveJump = zeroG ? 20.0 : JUMP_VELOCITY;
+  state.velY += effectiveGravity * clampedDt;
+  if (input.jump && (state.grounded || (zeroG && state.pos[1] < 130))) {
+    state.velY = zeroG ? Math.min(20.0, state.velY + effectiveJump * clampedDt * 6) : effectiveJump;
+    if (state.grounded) state.velY = effectiveJump;
     state.grounded = false;
     jumped = true;
+  }
+  if (zeroG && state.pos[1] > 140 && state.velY > 0) {
+    state.velY = 0;
   }
 
   let hitHazard = false;
