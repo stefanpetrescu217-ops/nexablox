@@ -923,7 +923,8 @@ function renderIQQuestion() {
   });
 }
 
-function isRivalsZeroGActive() {
+function isZeroGActive() {
+  if (state.mode === 'studio') return true;
   if (!state.world) return false;
   const baseId = state.world.baseWorldId || state.world.id;
   if (baseId !== 'rivals') return false;
@@ -945,7 +946,7 @@ function updateGameModeHUD() {
   el.iqHud.classList.toggle('hidden', !(gm === 'iq' && isPlay));
   el.hpBarFill.style.width = `${Math.max(0, Math.min(100, state.hp))}%`;
   el.hpBarText.textContent = `HP: ${state.hp} / 100`;
-  const zeroGTag = isRivalsZeroGActive() ? ' | 🌌 ZERO-G (Space↑ Shift↓)' : ' | 🪐 Zero-G: 13:10–18:10';
+  const zeroGTag = isZeroGActive() ? ' | 🌌 ZERO-G (Space↑ Shift↓)' : ' | 🪐 Zero-G: 13:10–18:10';
   el.rivalsStats.textContent = `Eliminari: ${state.kills} | Decese: ${state.deaths} | 🔍 Scope: Q${zeroGTag}`;
   el.coinScore.textContent = String(state.score);
   el.speedrunBest.textContent = state.speedrunBest > 0 ? `${state.speedrunBest.toFixed(2)}s` : '--';
@@ -1098,19 +1099,27 @@ function spawnCoinsForSocial() {
   }
 }
 
-function spawnLaserBeam(fromArr, toArr, color = '#38bdf8') {
+function spawnLaserBeam(fromArr, toArr, color = '#00f5ff') {
   const from = new THREE.Vector3(fromArr[0], fromArr[1], fromArr[2]);
   const to = new THREE.Vector3(toArr[0], toArr[1], toArr[2]);
   const dist = from.distanceTo(to);
   if (dist < 0.05) return;
-  const geo = new THREE.CylinderGeometry(0.14, 0.14, dist, 8);
+  const geo = new THREE.CylinderGeometry(0.16, 0.16, dist, 8);
   geo.rotateX(Math.PI / 2);
-  const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1.0 });
+  const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1.0, depthWrite: false });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.position.copy(from).add(to).multiplyScalar(0.5);
   mesh.lookAt(to);
   scene.add(mesh);
-  state.lasers.push({ mesh, ttl: 0.45, maxTtl: 0.45 });
+  state.lasers.push({ mesh, ttl: 0.55, maxTtl: 0.55 });
+
+  // Glowing impact spark so shots are unmistakable even from behind
+  const sparkGeo = new THREE.SphereGeometry(0.42, 10, 10);
+  const sparkMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1.0, depthWrite: false });
+  const spark = new THREE.Mesh(sparkGeo, sparkMat);
+  spark.position.copy(to);
+  scene.add(spark);
+  state.lasers.push({ mesh: spark, ttl: 0.4, maxTtl: 0.4 });
 }
 
 function fireRivalsBlaster() {
@@ -1166,14 +1175,14 @@ function fireRivalsBlaster() {
     }
   }
 
-  // Compute visible gun-tip origin slightly to the right & front so the player clearly sees their sniper laser!
+  // Compute visible gun-tip origin slightly right & lower so the laser streak reads clearly from third-person AND scope
   const aimDir = raycaster.ray.direction.clone().normalize();
   const camRight = new THREE.Vector3().crossVectors(aimDir, new THREE.Vector3(0, 1, 0)).normalize();
   const muzzleVec = new THREE.Vector3(
     state.physics.pos[0],
-    state.physics.pos[1] + 0.65,
+    state.physics.pos[1] + 0.55,
     state.physics.pos[2]
-  ).addScaledVector(camRight, 0.55).addScaledVector(aimDir, 1.0);
+  ).addScaledVector(camRight, 0.95).addScaledVector(aimDir, 1.4);
   const origin = [muzzleVec.x, muzzleVec.y, muzzleVec.z];
   const hitPoint = [hitPointVec.x, hitPointVec.y, hitPointVec.z];
 
@@ -1182,7 +1191,7 @@ function fireRivalsBlaster() {
   state.camera.pitch = Math.min(1.25, state.camera.pitch + 0.018);
 
   // Always show bright tracer laser immediately when firing
-  spawnLaserBeam(origin, hitPoint, '#22d3ee');
+  spawnLaserBeam(origin, hitPoint, '#00f5ff');
   sound.playShoot();
 
   if (hitBotId) {
@@ -2440,7 +2449,7 @@ function animate(now) {
   // Step local player physics (paused while Victory / Next Level overlay is open)
   const overlayVisible = el.levelCompleteOverlay && !el.levelCompleteOverlay.classList.contains('hidden');
   if (state.localAvatar && !overlayVisible) {
-    const zeroGActive = isRivalsZeroGActive();
+    const zeroGActive = isZeroGActive();
     const events = stepPlayerPhysics(state.physics, state.blocks, state.input, state.camera.yaw, dt, { zeroG: zeroGActive });
 
     if (events.jumped) sound.playJump();
