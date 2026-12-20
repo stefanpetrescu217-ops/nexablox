@@ -927,8 +927,9 @@ function isRivalsZeroGActive() {
   if (!state.world) return false;
   const baseId = state.world.baseWorldId || state.world.id;
   if (baseId !== 'rivals') return false;
-  const hour = new Date().getHours();
-  return hour >= 15 && hour < 20;
+  const d = new Date();
+  const mins = d.getHours() * 60 + d.getMinutes();
+  return mins >= (13 * 60 + 10) && mins < (18 * 60 + 10);
 }
 
 // --- Mode & Tool Switching ---
@@ -944,7 +945,7 @@ function updateGameModeHUD() {
   el.iqHud.classList.toggle('hidden', !(gm === 'iq' && isPlay));
   el.hpBarFill.style.width = `${Math.max(0, Math.min(100, state.hp))}%`;
   el.hpBarText.textContent = `HP: ${state.hp} / 100`;
-  const zeroGTag = isRivalsZeroGActive() ? ' | 🌌 ZERO-G ACTIV!' : ' | 🪐 Zero-G: 15:00–20:00';
+  const zeroGTag = isRivalsZeroGActive() ? ' | 🌌 ZERO-G ACTIV (13:10–18:10)!' : ' | 🪐 Zero-G: 13:10–18:10';
   el.rivalsStats.textContent = `Eliminari: ${state.kills} | Decese: ${state.deaths} | 🔍 Scope: Q${zeroGTag}`;
   el.coinScore.textContent = String(state.score);
   el.speedrunBest.textContent = state.speedrunBest > 0 ? `${state.speedrunBest.toFixed(2)}s` : '--';
