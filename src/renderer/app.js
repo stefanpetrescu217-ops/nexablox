@@ -945,7 +945,7 @@ function updateGameModeHUD() {
   el.iqHud.classList.toggle('hidden', !(gm === 'iq' && isPlay));
   el.hpBarFill.style.width = `${Math.max(0, Math.min(100, state.hp))}%`;
   el.hpBarText.textContent = `HP: ${state.hp} / 100`;
-  const zeroGTag = isRivalsZeroGActive() ? ' | 🌌 ZERO-G ACTIV (13:10–18:10)!' : ' | 🪐 Zero-G: 13:10–18:10';
+  const zeroGTag = isRivalsZeroGActive() ? ' | 🌌 ZERO-G (Space↑ Shift↓)' : ' | 🪐 Zero-G: 13:10–18:10';
   el.rivalsStats.textContent = `Eliminari: ${state.kills} | Decese: ${state.deaths} | 🔍 Scope: Q${zeroGTag}`;
   el.coinScore.textContent = String(state.score);
   el.speedrunBest.textContent = state.speedrunBest > 0 ? `${state.speedrunBest.toFixed(2)}s` : '--';

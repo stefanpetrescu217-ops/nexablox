@@ -58,15 +58,14 @@ export function stepPlayerPhysics(state, blocks, input, cameraYaw, dt, options =
   let jumped = false;
   const zeroG = Boolean(options.zeroG);
   if (zeroG) {
-    state.velY -= 0.25 * clampedDt;
     if (input.jump && state.pos[1] < 130) {
-      state.velY = Math.min(20.0, state.velY + 38.0 * clampedDt);
+      state.velY = Math.min(20.0, state.velY + 34.0 * clampedDt);
       state.grounded = false;
-      jumped = state.grounded;
     } else if (input.sprint && !state.grounded) {
-      state.velY = Math.max(-14.0, state.velY - 28.0 * clampedDt);
+      state.velY = Math.max(-18.0, state.velY - 38.0 * clampedDt);
     } else if (!state.grounded) {
-      state.velY *= Math.pow(0.35, clampedDt);
+      // Gentle floaty pull downward so you always glide back down naturally
+      state.velY = Math.max(-8.0, state.velY - 4.2 * clampedDt);
     }
     if (state.pos[1] > 140 && state.velY > 0) state.velY = 0;
   } else {

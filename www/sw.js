@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nexablox-pwa-v6';
+const CACHE_NAME = 'nexablox-pwa-v7';
 const PRECACHE_URLS = [
   './',
   './index.html',
