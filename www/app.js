@@ -1103,14 +1103,14 @@ function spawnLaserBeam(fromArr, toArr, color = '#38bdf8') {
   const to = new THREE.Vector3(toArr[0], toArr[1], toArr[2]);
   const dist = from.distanceTo(to);
   if (dist < 0.05) return;
-  const geo = new THREE.CylinderGeometry(0.06, 0.06, dist, 6);
+  const geo = new THREE.CylinderGeometry(0.14, 0.14, dist, 8);
   geo.rotateX(Math.PI / 2);
-  const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95 });
+  const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1.0 });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.position.copy(from).add(to).multiplyScalar(0.5);
   mesh.lookAt(to);
   scene.add(mesh);
-  state.lasers.push({ mesh, ttl: 0.18 });
+  state.lasers.push({ mesh, ttl: 0.45, maxTtl: 0.45 });
 }
 
 function fireRivalsBlaster() {
@@ -1166,17 +1166,27 @@ function fireRivalsBlaster() {
     }
   }
 
-  const origin = [
+  // Compute visible gun-tip origin slightly to the right & front so the player clearly sees their sniper laser!
+  const aimDir = raycaster.ray.direction.clone().normalize();
+  const camRight = new THREE.Vector3().crossVectors(aimDir, new THREE.Vector3(0, 1, 0)).normalize();
+  const muzzleVec = new THREE.Vector3(
     state.physics.pos[0],
     state.physics.pos[1] + 0.65,
     state.physics.pos[2]
-  ];
+  ).addScaledVector(camRight, 0.55).addScaledVector(aimDir, 1.0);
+  const origin = [muzzleVec.x, muzzleVec.y, muzzleVec.z];
   const hitPoint = [hitPointVec.x, hitPointVec.y, hitPointVec.z];
+
+  // Face character toward crosshair aim & apply subtle recoil kick like Rivals
+  state.physics.rotY = Math.atan2(-aimDir.x, -aimDir.z);
+  state.camera.pitch = Math.min(1.25, state.camera.pitch + 0.018);
+
+  // Always show bright tracer laser immediately when firing
+  spawnLaserBeam(origin, hitPoint, '#22d3ee');
+  sound.playShoot();
 
   if (hitBotId) {
     const bot = state.rivalsBots.get(hitBotId);
-    spawnLaserBeam(origin, hitPoint, state.avatarConfig.torsoColor || '#38bdf8');
-    sound.playShoot();
     sound.playHit();
     if (bot) {
       bot.hp -= 50;
@@ -1196,8 +1206,6 @@ function fireRivalsBlaster() {
   }
 
   if (!state.ws || state.ws.readyState !== WebSocket.OPEN) {
-    spawnLaserBeam(origin, hitPoint, state.avatarConfig.torsoColor || '#38bdf8');
-    sound.playShoot();
     return;
   }
 
@@ -1473,9 +1481,8 @@ function joinWorld(worldId, mode = 'play') {
     }
 
     if (msg.type === 'rivals:shot') {
-      if (msg.origin && msg.hitPoint) {
+      if (msg.origin && msg.hitPoint && msg.shooterId !== state.playerId) {
         spawnLaserBeam(msg.origin, msg.hitPoint, msg.color || '#38bdf8');
-        if (msg.shooterId === state.playerId) sound.playShoot();
       }
       return;
     }
@@ -2595,7 +2602,7 @@ function animate(now) {
       l.mesh.material.dispose();
       state.lasers.splice(i, 1);
     } else {
-      l.mesh.material.opacity = l.ttl / 0.18;
+      l.mesh.material.opacity = l.ttl / (l.maxTtl || 0.45);
     }
   }
 

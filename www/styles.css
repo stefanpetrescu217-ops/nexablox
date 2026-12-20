@@ -1105,36 +1105,37 @@ html, body {
 }
 
 .crosshair {
-  position: absolute;
+  position: fixed;
   top: 50%;
   left: 50%;
-  width: 16px;
-  height: 16px;
+  width: 24px;
+  height: 24px;
   transform: translate(-50%, -50%);
   pointer-events: none;
-  z-index: 14;
+  z-index: 25;
 }
 
 .crosshair::before,
 .crosshair::after {
   content: '';
   position: absolute;
-  background: rgba(248, 250, 252, 0.9);
-  box-shadow: 0 0 4px rgba(0, 0, 0, 0.8);
+  background: #22d3ee;
+  border-radius: 2px;
+  box-shadow: 0 0 6px rgba(34, 211, 238, 0.95), 0 0 2px #000000;
 }
 
 .crosshair::before {
-  left: 7px;
+  left: 11px;
   top: 0;
-  width: 2px;
-  height: 16px;
+  width: 2.5px;
+  height: 24px;
 }
 
 .crosshair::after {
-  top: 7px;
+  top: 11px;
   left: 0;
-  height: 2px;
-  width: 16px;
+  height: 2.5px;
+  width: 24px;
 }
 
 /* SNIPER SCOPE OVERLAY */
