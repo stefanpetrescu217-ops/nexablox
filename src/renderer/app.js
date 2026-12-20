@@ -1602,6 +1602,7 @@ el.ctxStudioBtn.addEventListener('click', () => {
   hideContextMenu();
 });
 el.ctxDeleteBtn.addEventListener('click', async () => {
+  if (!state.isAdmin) return;
   const target = contextWorld;
   hideContextMenu();
   if (target) await deleteWorldById(target);
@@ -1671,6 +1672,7 @@ function buildWorldCard(w) {
 }
 
 async function openApprovalsModal() {
+  if (!state.isAdmin) return;
   const httpUrl = wsToHttpUrl(getServerWsUrl());
   el.approvalsList.innerHTML = '<div class="hint-text">Se incarca...</div>';
   el.approvalsModal.classList.remove('hidden');
