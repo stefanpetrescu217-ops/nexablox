@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: nexablox
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run mobile:prepare
+    startCommand: node src/server/cli.js
+    envVars:
+      - key: NODE_ENV
+        value: production

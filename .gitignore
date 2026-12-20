@@ -1,0 +1,7 @@
+node_modules/
+worlds/
+.vercel/
+*.log
+.DS_Store
+Thumbs.db
+www/vercel.json

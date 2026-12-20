@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; script-src 'self' 'sha256-XFuXh5KATtDhn5xPW1IYIh7sMJ2xem6YP+AVaTxFbmE='; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss: http: https:; img-src 'self' data: blob:;"
+  />
+  <title>NexaBlox — 3D Multiplayer Platform</title>
+  <meta name="theme-color" content="#050d21" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" href="./icon.png" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- LAUNCHER / PLATFORM HUB -->
+  <div id="hub-view" class="hub-view">
+    <header class="hub-header">
+      <div class="brand">
+        <div class="brand-logo" aria-label="NexaBlox">
+          <svg width="26" height="26" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="4" y="4" width="20" height="20" rx="4" transform="rotate(-12 14 14)" fill="#050505" stroke="#38bdf8" stroke-width="1.5"/>
+            <path d="M10 18V10L18 18V10" stroke="#f8fafc" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div>
+          <h1>NexaBlox</h1>
+          <span class="brand-sub">3D Multiplayer Game Platform &amp; Studio</span>
+        </div>
+      </div>
+
+      <div class="profile-bar">
+        <label class="field-inline">
+          <span>Nume</span>
+          <input id="player-name" type="text" maxlength="20" value="Player" />
+        </label>
+        <input id="player-color" type="color" value="#3b82f6" class="hidden" />
+        <button id="hub-avatar-btn" class="btn btn-accent">👤 Avatar Editor</button>
+        <button id="hub-friends-btn" class="btn btn-secondary">👥 Friends <span id="friends-badge" class="hidden"></span></button>
+        <button id="hub-studio-btn" class="btn btn-secondary">🛠 NexaBlox Studio</button>
+        <button id="hub-approvals-btn" class="btn btn-secondary">🛡️ Aprobari <span id="approvals-badge" class="hidden"></span></button>
+        <label class="field-inline server-field">
+          <span>Server</span>
+          <input id="server-url" type="text" value="ws://127.0.0.1:3000" />
+        </label>
+        <button id="refresh-worlds-btn" class="btn btn-secondary">Refresh</button>
+        <button id="open-create-modal-btn" class="btn btn-primary">+ Creeaza Lume</button>
+      </div>
+    </header>
+
+    <section class="hub-banner">
+      <div>
+        <h2>Descoperă și construiește lumi 3D multiplayer</h2>
+        <p id="lan-info">Server local activ. Poti invita prieteni pe LAN sau testa cu o a 2-a fereastra.</p>
+      </div>
+      <div class="banner-actions">
+        <button id="hub-install-btn" class="btn btn-primary">📲 Instaleaza pe Android / Web</button>
+        <button id="hub-second-window-btn" class="btn btn-accent">+ Deschide Fereastra Player 2</button>
+      </div>
+    </section>
+
+    <section id="roblox-scan-bar" class="roblox-scan-bar">
+      <div class="scan-info">
+        <span class="scan-badge">Scanner Local PC</span>
+        <span id="roblox-scan-text">Se scaneaza aplicatia Roblox de pe laptop...</span>
+      </div>
+      <div class="scan-actions">
+        <button id="scan-roblox-btn" class="btn btn-secondary btn-sm">Scaneaza din nou</button>
+        <button id="launch-roblox-player-btn" class="btn btn-primary btn-sm hidden">Deschide Roblox</button>
+        <button id="launch-roblox-studio-btn" class="btn btn-secondary btn-sm hidden">Deschide Roblox Studio</button>
+      </div>
+    </section>
+
+    <main class="hub-content">
+      <section id="friends-section" class="hub-section">
+        <div class="section-title-row">
+          <h3>👥 Friends</h3>
+          <button id="friends-manage-btn" class="btn btn-secondary btn-sm">+ Adauga / Cereri</button>
+        </div>
+        <div id="friends-strip" class="friends-strip"></div>
+      </section>
+
+      <section id="continue-section" class="hub-section hidden">
+        <div class="section-title-row">
+          <h3>Continue (Jucate recent)</h3>
+        </div>
+        <div id="continue-grid" class="continue-row"></div>
+      </section>
+
+      <section class="hub-section">
+        <div class="section-title-row">
+          <div class="discover-title-group">
+            <h3>Experiențe 3D (Discover)</h3>
+            <div id="genre-filters" class="genre-filters">
+              <button class="filter-pill active" data-genre="all">Toate</button>
+              <button class="filter-pill" data-genre="Arena Shooter">Arena Shooter</button>
+              <button class="filter-pill" data-genre="Parkour Obby">Parkour Obby</button>
+              <button class="filter-pill" data-genre="Puzzle & IQ">Puzzle &amp; IQ</button>
+              <button class="filter-pill" data-genre="Social & Coins">Social &amp; Coins</button>
+              <button class="filter-pill" data-genre="Studio Builder">Studio Builder</button>
+            </div>
+          </div>
+          <span id="hub-status" class="status-pill">Conectare...</span>
+        </div>
+        <div id="worlds-grid" class="worlds-grid"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- GAME DETAILS PAGE MODAL (ROBLOX STYLE) -->
+  <div id="game-detail-modal" class="modal hidden">
+    <div class="detail-modal-card">
+      <div id="detail-hero" class="detail-hero">
+        <button id="detail-close-btn" class="btn btn-secondary btn-sm detail-close-btn">✕ Inchide</button>
+        <div class="detail-hero-overlay">
+          <span id="detail-genre" class="world-thumb-badge">Genre</span>
+          <h2 id="detail-title">Nume Joc</h2>
+          <span id="detail-creator" class="detail-creator">De System</span>
+        </div>
+      </div>
+      <div class="detail-body">
+        <div class="detail-actions-row">
+          <button id="detail-play-btn" class="btn btn-primary detail-play-big">▶ Play</button>
+          <button id="detail-studio-btn" class="btn btn-secondary">🛠 Editeaza in Studio</button>
+        </div>
+        <div class="detail-stats-grid">
+          <div class="detail-stat"><span>Jucatori online</span><strong id="detail-players">0</strong></div>
+          <div class="detail-stat"><span>Piese 3D in harta</span><strong id="detail-parts">0</strong></div>
+          <div class="detail-stat"><span>Mod de joc</span><strong id="detail-mode">3D</strong></div>
+          <div class="detail-stat"><span>Pret acces</span><strong>100% Gratuit</strong></div>
+        </div>
+        <div class="detail-desc-box">
+          <h4>Niveluri (1 – 10)</h4>
+          <div id="detail-levels-grid" class="detail-levels-grid"></div>
+        </div>
+        <div class="detail-desc-box">
+          <h4>Descriere</h4>
+          <p id="detail-desc"></p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- INSTALL / WEB SHARE MODAL -->
+  <div id="install-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="avatar-modal-header">
+        <div>
+          <h3>📲 Instaleaza NexaBlox pe Android / Chrome</h3>
+          <span class="brand-sub">Deschide linkul de pe orice telefon din retea sau dupa publicarea pe un server online</span>
+        </div>
+        <button id="install-close-btn" class="btn btn-secondary btn-sm">✕</button>
+      </div>
+      <div class="detail-desc-box">
+        <h4>Link Web pentru Instalare (Chrome / Android)</h4>
+        <p id="install-links-list">Se incarca linkul...</p>
+      </div>
+      <div class="detail-desc-box">
+        <h4>Cum instalezi pe telefon:</h4>
+        <p>1. Deschide linkul in <strong>Google Chrome</strong> pe telefon.<br />2. Apasa butonul <strong>Instaleaza Aplicatia</strong> sau meniul <strong>⋮ → Instaleaza / Adauga pe ecranul de pornire</strong>.</p>
+      </div>
+      <div class="modal-actions">
+        <button id="pwa-prompt-btn" class="btn btn-primary hidden">📲 Instaleaza Acum pe Acest Dispozitiv</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CREATE WORLD MODAL -->
+  <div id="create-modal" class="modal hidden">
+    <div class="modal-card">
+      <h3>Creeaza o lume noua</h3>
+      <label class="form-field">
+        <span>Nume lume</span>
+        <input id="new-world-name" type="text" maxlength="48" placeholder="Ex: Mega Obby 2026" />
+      </label>
+      <label class="form-field">
+        <span>Descriere</span>
+        <textarea id="new-world-desc" rows="3" maxlength="140" placeholder="Descriere scurta..."></textarea>
+      </label>
+      <label class="form-field">
+        <span>Mod de joc</span>
+        <select id="new-world-mode">
+          <option value="rivals">Arena Shooter (stil Rivals)</option>
+          <option value="obby">Parkour Obby</option>
+          <option value="social">Social &amp; Coin Rush</option>
+          <option value="sandbox" selected>Studio Builder (Sandbox)</option>
+        </select>
+      </label>
+      <label class="form-field">
+        <span>Culoare tema</span>
+        <input id="new-world-color" type="color" value="#8b5cf6" />
+      </label>
+      <div class="modal-actions">
+        <button id="cancel-create-btn" class="btn btn-secondary">Anuleaza</button>
+        <button id="confirm-create-btn" class="btn btn-primary">Creeaza &amp; Deschide Studio</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- FRIENDS MODAL -->
+  <div id="friends-modal" class="modal hidden">
+    <div class="modal-card approvals-card">
+      <div class="avatar-modal-header">
+        <div>
+          <h3>👥 Friends &amp; Cereri</h3>
+          <span class="brand-sub">Adauga prieteni, vezi cine e online si intra in acelasi joc</span>
+        </div>
+        <button id="friends-close-btn" class="btn btn-secondary btn-sm">✕</button>
+      </div>
+      <div class="friend-add-row">
+        <input id="friend-add-input" type="text" maxlength="20" placeholder="Numele prietenului (ex: Player_42)" />
+        <button id="friend-add-send-btn" class="btn btn-primary btn-sm">+ Trimite Cerere</button>
+      </div>
+      <div id="friends-modal-body" class="approvals-list"></div>
+    </div>
+  </div>
+
+  <!-- APPROVALS / MODERATION MODAL -->
+  <div id="approvals-modal" class="modal hidden">
+    <div class="modal-card approvals-card">
+      <div class="avatar-modal-header">
+        <div>
+          <h3>🛡️ Aprobare Jocuri Trimise</h3>
+          <span class="brand-sub">Accepta jocurile in NexaBlox sau trimite-le inapoi la creator</span>
+        </div>
+        <button id="approvals-close-btn" class="btn btn-secondary btn-sm">✕</button>
+      </div>
+      <div id="approvals-list" class="approvals-list"></div>
+    </div>
+  </div>
+
+  <!-- AVATAR CREATOR MODAL -->
+  <div id="avatar-modal" class="modal hidden">
+    <div class="avatar-modal-card">
+      <div class="avatar-modal-header">
+        <div>
+          <h3>Avatar Creator 3D</h3>
+          <span class="brand-sub">Personalizeaza-ti caracterul pentru toate jocurile NexaBlox</span>
+        </div>
+        <button id="av-close-btn" class="btn btn-secondary btn-sm">✕</button>
+      </div>
+
+      <div class="avatar-modal-body">
+        <div class="avatar-stage">
+          <canvas id="avatar-preview-canvas" width="340" height="380"></canvas>
+          <div class="stage-controls">
+            <span>Trage cu mouse-ul pentru rotire 360°</span>
+            <select id="av-anim-preview">
+              <option value="idle">Animatie: Idle</option>
+              <option value="walk">Animatie: Mers</option>
+              <option value="jump">Animatie: Saritura</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="avatar-controls">
+          <div class="sub-label">Preseturi rapide</div>
+          <div class="av-presets-row">
+            <button class="btn btn-secondary btn-sm av-preset-btn" data-preset="classic">Classic</button>
+            <button class="btn btn-secondary btn-sm av-preset-btn" data-preset="cyber">Cyber</button>
+            <button class="btn btn-secondary btn-sm av-preset-btn" data-preset="king">King</button>
+            <button class="btn btn-secondary btn-sm av-preset-btn" data-preset="demon">Demon</button>
+            <button class="btn btn-secondary btn-sm av-preset-btn" data-preset="angel">Angel</button>
+            <button id="av-random-btn" class="btn btn-accent btn-sm">🎲 Random</button>
+          </div>
+
+          <div class="av-colors-grid">
+            <label class="av-color-field"><span>Piele</span><input id="av-skin-color" type="color" /></label>
+            <label class="av-color-field"><span>Tricou</span><input id="av-torso-color" type="color" /></label>
+            <label class="av-color-field"><span>Brate</span><input id="av-arm-color" type="color" /></label>
+            <label class="av-color-field"><span>Pantaloni</span><input id="av-leg-color" type="color" /></label>
+          </div>
+
+          <div class="av-row">
+            <label class="form-field">
+              <span>Palarii / Cap</span>
+              <select id="av-hat">
+                <option value="hair">Par Stilizat (Hair)</option>
+                <option value="none">Fara palarie</option>
+                <option value="cap">Sapca (Cap)</option>
+                <option value="tophat">Joben (Top Hat)</option>
+                <option value="crown">Coroana (Crown)</option>
+                <option value="halo">Halo</option>
+                <option value="horns">Coarne (Horns)</option>
+              </select>
+            </label>
+            <label class="av-color-field"><span>Culoare Palarie</span><input id="av-hat-color" type="color" /></label>
+          </div>
+
+          <div class="av-row">
+            <label class="form-field">
+              <span>Expresie Fata</span>
+              <select id="av-face">
+                <option value="smile">Zambet Classic</option>
+                <option value="cool">Ochelari Cool</option>
+                <option value="visor">Vizor Sci-Fi</option>
+                <option value="robot">Robot Neon</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="av-row">
+            <label class="form-field">
+              <span>Accesoriu Spate</span>
+              <select id="av-accessory">
+                <option value="none">Fara accesoriu</option>
+                <option value="backpack">Rucsac</option>
+                <option value="wings">Aripi</option>
+                <option value="cape">Pelerina (Cape)</option>
+              </select>
+            </label>
+            <label class="av-color-field"><span>Culoare Accesoriu</span><input id="av-accessory-color" type="color" /></label>
+          </div>
+
+          <label class="form-field">
+            <span>Marime Corp: <strong id="av-scale-val">1.00x</strong></span>
+            <input id="av-scale" type="range" min="0.75" max="1.35" step="0.05" value="1" />
+          </label>
+
+          <div class="modal-actions">
+            <button id="av-save-btn" class="btn btn-primary">💾 Salveaza Avatar</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3D GAME / STUDIO VIEW -->
+  <div id="game-view" class="game-view hidden">
+    <canvas id="viewport"></canvas>
+
+    <!-- TOP BAR -->
+    <div class="game-topbar">
+      <div class="topbar-left">
+        <div class="brand-logo brand-logo-sm" aria-label="NexaBlox">
+          <svg width="20" height="20" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="4" y="4" width="20" height="20" rx="4" transform="rotate(-12 14 14)" fill="#050505" stroke="#38bdf8" stroke-width="1.5"/>
+            <path d="M10 18V10L18 18V10" stroke="#f8fafc" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <button id="back-hub-btn" class="btn btn-secondary btn-sm">← Hub</button>
+        <span id="current-world-title" class="world-badge">World</span>
+        <span id="current-level-badge" class="status-pill">Nivel 1 / 10</span>
+        <span id="online-count-badge" class="status-pill">1 online</span>
+        <button id="spawn-second-player-btn" class="btn btn-accent btn-sm">+ Player 2</button>
+      </div>
+
+      <div class="topbar-center">
+        <div class="mode-switch">
+          <button id="mode-play-btn" class="mode-btn active">▶ Play</button>
+          <button id="mode-studio-btn" class="mode-btn">🛠 Studio</button>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <button id="sound-toggle-btn" class="btn btn-secondary btn-sm">🔊 Sunet</button>
+        <button id="toggle-touch-btn" class="btn btn-secondary btn-sm">📱 Touch</button>
+        <button id="game-avatar-btn" class="btn btn-accent btn-sm">👤 Avatar</button>
+        <button id="submit-world-btn" class="btn btn-accent btn-sm hidden">📤 Trimite spre Aprobare</button>
+        <button id="save-world-btn" class="btn btn-primary btn-sm hidden">💾 Salveaza Lumea</button>
+        <button id="respawn-btn" class="btn btn-secondary btn-sm">↻ Respawn (R)</button>
+        <button id="fullscreen-btn" class="btn btn-secondary btn-sm">⛶</button>
+      </div>
+    </div>
+
+    <!-- GAME MODE HUD (RIVALS HP / SCORE / CROSSHAIR) -->
+    <div id="rivals-hud" class="rivals-hud hidden">
+      <div class="hp-bar-wrap">
+        <div id="hp-bar-fill" class="hp-bar-fill" style="width: 100%"></div>
+        <span id="hp-bar-text">HP: 100 / 100</span>
+      </div>
+      <div id="rivals-stats" class="rivals-stats">Eliminari: 0 | Decese: 0 | 🔍 Scope: Q</div>
+    </div>
+
+    <div id="coin-hud" class="coin-hud hidden">🪙 Scor: <strong id="coin-score">0</strong></div>
+    <div id="speedrun-hud" class="coin-hud hidden">⏱ <strong id="speedrun-time">0.00s</strong> | 🏆 Best: <strong id="speedrun-best">--</strong></div>
+
+    <div id="iq-hud" class="iq-hud hidden">
+      <div class="iq-header">
+        <span>🧠 IQ Test 3D</span>
+        <strong id="iq-score-badge">IQ: 90</strong>
+      </div>
+      <div id="iq-progress" class="iq-progress">Intrebarea 1 / 8</div>
+      <p id="iq-question" class="iq-question"></p>
+      <div id="iq-options" class="iq-options"></div>
+    </div>
+
+    <div id="crosshair" class="crosshair hidden"></div>
+    <div id="sniper-scope" class="sniper-scope hidden">
+      <div class="scope-ring"></div>
+      <div class="scope-hline"></div>
+      <div class="scope-vline"></div>
+    </div>
+
+    <!-- STUDIO TOOLBOX (LEFT) -->
+    <aside id="studio-toolbox" class="studio-panel studio-left hidden">
+      <div class="panel-header">Toolbox &amp; Plasare</div>
+      <div class="panel-body">
+        <div class="tool-toggle-row">
+          <button id="tool-select-btn" class="btn btn-sm btn-primary">Selecteaza</button>
+          <button id="tool-place-btn" class="btn btn-sm btn-secondary">Plaseaza Bloc</button>
+        </div>
+
+        <div class="sub-label">Tip piesa noua</div>
+        <div class="preset-grid">
+          <button class="preset-btn active" data-type="normal" data-color="#3b82f6" data-size="3,2,3">Cub Standard</button>
+          <button class="preset-btn" data-type="normal" data-color="#94a3b8" data-size="6,1,6">Platforma</button>
+          <button class="preset-btn" data-type="bounce" data-color="#facc15" data-size="3,0.8,3">JumpPad</button>
+          <button class="preset-btn" data-type="hazard" data-color="#ef4444" data-size="4,0.8,4">Lava Hazard</button>
+          <button class="preset-btn" data-type="spawn" data-color="#38bdf8" data-size="4,0.3,4">SpawnLocation</button>
+          <button class="preset-btn" data-type="goal" data-color="#f59e0b" data-size="4,0.8,4">Goal / Finish</button>
+        </div>
+
+        <div class="sub-label">🤖 Studio AI Builder</div>
+        <div class="studio-ai-box">
+          <input id="studio-ai-input" type="text" placeholder="Ex: obby, turn, pod, copac, lava" />
+          <button id="studio-ai-btn" class="btn btn-accent btn-sm">✨ Genereaza 3D</button>
+        </div>
+
+        <p class="hint-text">
+          <strong>Click stanga</strong> pe o piesa pentru selectare, sau in modul <em>Plaseaza Bloc</em> pentru a adauga piesa.<br />
+          <strong>Click dreapta + drag</strong> pentru rotirea camerei.
+        </p>
+      </div>
+    </aside>
+
+    <!-- STUDIO INSPECTOR (RIGHT) -->
+    <aside id="studio-inspector" class="studio-panel studio-right hidden">
+      <div class="panel-header">Inspector Proprietati</div>
+      <div id="inspector-empty" class="panel-body hint-text">
+        Selecteaza un bloc 3D din scena pentru a-i edita proprietatile in timp real (sincronizat multiplayer).
+      </div>
+      <div id="inspector-form" class="panel-body hidden">
+        <label class="insp-field">
+          <span>Nume</span>
+          <input id="insp-name" type="text" maxlength="32" />
+        </label>
+        <label class="insp-field">
+          <span>Tip</span>
+          <select id="insp-type">
+            <option value="normal">normal (solid)</option>
+            <option value="spawn">spawn (SpawnLocation)</option>
+            <option value="bounce">bounce (JumpPad)</option>
+            <option value="hazard">hazard (Lava)</option>
+            <option value="goal">goal (Finish)</option>
+          </select>
+        </label>
+        <label class="insp-field">
+          <span>Culoare</span>
+          <input id="insp-color" type="color" />
+        </label>
+        <div class="insp-vec">
+          <span>Pozitie (X, Y, Z)</span>
+          <div class="vec3-inputs">
+            <input id="insp-px" type="number" step="0.5" />
+            <input id="insp-py" type="number" step="0.5" />
+            <input id="insp-pz" type="number" step="0.5" />
+          </div>
+        </div>
+        <div class="insp-vec">
+          <span>Marime (W, H, D)</span>
+          <div class="vec3-inputs">
+            <input id="insp-sx" type="number" step="0.5" min="0.5" />
+            <input id="insp-sy" type="number" step="0.5" min="0.2" />
+            <input id="insp-sz" type="number" step="0.5" min="0.5" />
+          </div>
+        </div>
+        <label class="insp-field">
+          <span>Rotire continua (spin)</span>
+          <input id="insp-spin" type="number" step="0.2" min="-10" max="10" />
+        </label>
+
+        <div class="insp-actions">
+          <button id="insp-dup-btn" class="btn btn-secondary btn-sm">Duplica</button>
+          <button id="insp-del-btn" class="btn btn-danger btn-sm">Sterge</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- PLAYER LIST (TOP RIGHT) -->
+    <div id="player-list-card" class="player-list-card">
+      <div class="player-list-title">Jucatori conectati</div>
+      <ul id="player-list"></ul>
+    </div>
+
+    <!-- CHAT (BOTTOM LEFT) -->
+    <div class="chat-box">
+      <div id="chat-messages" class="chat-messages"></div>
+      <form id="chat-form" class="chat-form">
+        <input id="chat-input" type="text" maxlength="200" placeholder="Apasa Enter sau / pentru chat..." />
+      </form>
+    </div>
+
+    <!-- CONTROLS HINT (BOTTOM RIGHT) -->
+    <div class="controls-hint">
+      <span><b>WASD</b> Miscare</span>
+      <span><b>Space</b> Saritura</span>
+      <span><b>Shift</b> Sprint</span>
+      <span><b>Click Dreapta</b> Camera</span>
+      <span><b>Scroll</b> Zoom</span>
+    </div>
+
+    <!-- TOAST -->
+    <div id="toast" class="toast hidden"></div>
+
+    <!-- LEVEL COMPLETE BLACK VICTORY OVERLAY -->
+    <div id="level-complete-overlay" class="level-complete-overlay hidden">
+      <div class="level-complete-card">
+        <div class="level-complete-icon">🏆</div>
+        <h2 id="level-complete-title">NIVEL COMPLET!</h2>
+        <p id="level-complete-sub">Ai terminat acest nivel.</p>
+        <div class="level-complete-actions">
+          <button id="next-level-btn" class="btn btn-primary level-next-btn">Next Level ➔</button>
+          <button id="replay-level-btn" class="btn btn-secondary">↻ Joaca din nou</button>
+          <button id="hub-level-btn" class="btn btn-secondary">← Hub</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MOBILE TOUCH CONTROLS -->
+    <div id="touch-controls" class="touch-controls hidden">
+      <div id="touch-joystick" class="touch-joystick">
+        <div id="touch-stick" class="touch-stick"></div>
+      </div>
+      <div class="touch-actions">
+        <button id="touch-shoot-btn" class="touch-btn touch-shoot hidden">🔫 Trage</button>
+        <button id="touch-jump-btn" class="touch-btn touch-jump">▲ Sari</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CARD RIGHT-CLICK CONTEXT MENU -->
+  <div id="card-context-menu" class="context-menu hidden">
+    <button id="ctx-play-btn" class="ctx-item">▶ Play</button>
+    <button id="ctx-studio-btn" class="ctx-item">🛠 Deschide in Studio</button>
+    <button id="ctx-delete-btn" class="ctx-item ctx-danger">🗑️ Delete</button>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

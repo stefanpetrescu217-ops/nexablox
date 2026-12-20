@@ -1,0 +1,7 @@
+node_modules
+worlds
+test
+*.bat
+Dockerfile
+render.yaml
+capacitor.config.json

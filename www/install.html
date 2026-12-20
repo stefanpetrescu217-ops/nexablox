@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Instaleaza NexaBlox — Web &amp; Android</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" href="./icon.png" />
+  <meta name="theme-color" content="#050d21" />
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at top, #0c224d 0%, #050d21 65%, #020612 100%);
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .card {
+      width: 100%;
+      max-width: 520px;
+      background: rgba(7, 20, 43, 0.94);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 20px;
+      padding: 28px 24px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+    }
+    .head { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+    .logo {
+      width: 54px; height: 54px; border-radius: 14px;
+      background: #050505; border: 2px solid #38bdf8;
+      display: grid; place-items: center; flex-shrink: 0;
+    }
+    h1 { margin: 0; font-size: 24px; }
+    .sub { color: #94a3b8; font-size: 13px; margin-top: 2px; }
+    .box {
+      background: rgba(2, 6, 23, 0.65);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 12px;
+      padding: 14px;
+      margin: 14px 0;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    .url-pill {
+      display: inline-block;
+      margin-top: 6px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: #0f172a;
+      border: 1px solid #38bdf8;
+      color: #7dd3fc;
+      font-family: monospace;
+      font-size: 14px;
+      word-break: break-all;
+    }
+    .actions { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
+    .btn {
+      border: 0; border-radius: 12px; padding: 13px 16px;
+      font-size: 15px; font-weight: 700; cursor: pointer; text-align: center; text-decoration: none;
+    }
+    .btn-primary { background: linear-gradient(135deg, #2563eb, #0284c7); color: #fff; }
+    .btn-secondary { background: rgba(30, 41, 59, 0.9); color: #e2e8f0; border: 1px solid rgba(148, 163, 184, 0.3); }
+    .hidden { display: none; }
+    ol { margin: 8px 0 0; padding-left: 20px; color: #cbd5e1; }
+    li { margin: 4px 0; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="head">
+      <div class="logo">
+        <svg width="30" height="30" viewBox="0 0 28 28" fill="none">
+          <rect x="4" y="4" width="20" height="20" rx="4" transform="rotate(-12 14 14)" fill="#050505" stroke="#38bdf8" stroke-width="1.5"/>
+          <path d="M10 18V10L18 18V10" stroke="#f8fafc" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <div>
+        <h1>NexaBlox Installer</h1>
+        <div class="sub">100% Gratuit • Multiplayer 3D pentru Android &amp; PC</div>
+      </div>
+    </div>
+
+    <div class="box">
+      <strong>Link pentru alte telefoane Android (acelasi Wi-Fi):</strong>
+      <div id="lan-links" class="url-pill">Se detecteaza adresa...</div>
+      <ol>
+        <li>Deschide <strong>Google Chrome</strong> pe telefonul Android.</li>
+        <li>Scrie adresa de mai sus (sau domeniul public daca ai publicat serverul online).</li>
+        <li>Apasa butonul <strong>Instaleaza NexaBlox</strong> de mai jos sau din Chrome meniul <strong>⋮ → Instaleaza aplicatia / Adauga pe ecranul de pornire</strong>.</li>
+      </ol>
+    </div>
+
+    <div class="actions">
+      <button id="pwa-install-btn" class="btn btn-primary hidden">📲 Instaleaza NexaBlox pe acest dispozitiv</button>
+      <a href="./" class="btn btn-secondary">▶ Deschide si Joaca acum in Browser</a>
+    </div>
+  </main>
+
+  <script>
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1' || location.hostname === 'localhost')) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+    let deferredPrompt = null;
+    const installBtn = document.getElementById('pwa-install-btn');
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      installBtn.classList.remove('hidden');
+    });
+    installBtn.addEventListener('click', async () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      installBtn.classList.add('hidden');
+    });
+    fetch('/api/health')
+      .then((r) => r.json())
+      .then((data) => {
+        const el = document.getElementById('lan-links');
+        if (data && Array.isArray(data.ips) && data.ips.length > 0) {
+          el.innerHTML = data.ips
+            .map((ip) => {
+              const url = `http://${ip}:${data.port}/install`;
+              return `<a href="${url}" style="color:#7dd3fc;">${url}</a>`;
+            })
+            .join(' &nbsp;•&nbsp; ');
+        } else {
+          const url = window.location.origin + '/install';
+          el.innerHTML = `<a href="${url}" style="color:#7dd3fc;">${url}</a>`;
+        }
+      })
+      .catch(() => {
+        document.getElementById('lan-links').textContent = window.location.origin + '/install';
+      });
+  </script>
+</body>
+</html>

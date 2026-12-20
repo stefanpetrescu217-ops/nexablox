@@ -1,0 +1,9 @@
+{
+  "appId": "com.nexablox.app",
+  "appName": "NexaBlox",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  }
+}

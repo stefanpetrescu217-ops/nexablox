@@ -1,0 +1,17 @@
+{
+  "name": "nexablox",
+  "version": "0.2.0",
+  "description": "NexaBlox - 3D multiplayer game platform & studio desktop/mobile app",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "studio": "electron . --studio",
+    "server": "node src/server/cli.js",
+    "mobile:prepare": "node scripts/prepare-mobile.js"
+  },
+  "dependencies": {
+    "electron": "^35.0.0",
+    "three": "^0.174.0",
+    "ws": "^8.18.0"
+  }
+}
