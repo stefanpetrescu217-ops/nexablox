@@ -290,7 +290,7 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
+renderer.toneMappingExposure = 1.18;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#87ceeb');
@@ -302,26 +302,32 @@ const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 1200);
 (function setupEnvMap() {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene();
-  envScene.background = new THREE.Color('#64748b');
+  envScene.background = new THREE.Color('#475569');
   const skyDomeEnv = new THREE.Mesh(
-    new THREE.SphereGeometry(24, 16, 12),
+    new THREE.SphereGeometry(28, 24, 16),
     new THREE.MeshBasicMaterial({ color: '#bae6fd', side: THREE.BackSide })
   );
   envScene.add(skyDomeEnv);
-  const sunDiscEnv = new THREE.Mesh(
-    new THREE.SphereGeometry(4, 12, 12),
-    new THREE.MeshBasicMaterial({ color: '#ffffff' })
+  const horizonBandEnv = new THREE.Mesh(
+    new THREE.CylinderGeometry(24, 24, 7, 24, 1, true),
+    new THREE.MeshBasicMaterial({ color: '#e0f2fe', side: THREE.BackSide })
   );
-  sunDiscEnv.position.set(12, 16, -12);
+  horizonBandEnv.position.y = 1.5;
+  envScene.add(horizonBandEnv);
+  const sunDiscEnv = new THREE.Mesh(
+    new THREE.SphereGeometry(4.5, 16, 16),
+    new THREE.MeshBasicMaterial({ color: '#fffbeb' })
+  );
+  sunDiscEnv.position.set(14, 18, -14);
   envScene.add(sunDiscEnv);
   const groundBounce = new THREE.Mesh(
-    new THREE.PlaneGeometry(60, 60),
-    new THREE.MeshBasicMaterial({ color: '#1e293b', side: THREE.DoubleSide })
+    new THREE.PlaneGeometry(70, 70),
+    new THREE.MeshBasicMaterial({ color: '#0f172a', side: THREE.DoubleSide })
   );
   groundBounce.rotation.x = Math.PI / 2;
   groundBounce.position.y = -6;
   envScene.add(groundBounce);
-  scene.environment = pmrem.fromScene(envScene, 0.04).texture;
+  scene.environment = pmrem.fromScene(envScene, 0.03).texture;
   pmrem.dispose();
 })();
 
@@ -398,30 +404,44 @@ for (let i = 0; i < 24; i++) {
 }
 scene.add(horizonGroup);
 
-const hemiLight = new THREE.HemisphereLight(0xf0f9ff, 0x1e293b, 0.95);
+const hemiLight = new THREE.HemisphereLight(0xf0f9ff, 0x1e293b, 1.05);
 scene.add(hemiLight);
 
-const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.45);
+const isMobileGpu = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.65);
 dirLight.position.set(35, 65, 30);
 dirLight.castShadow = true;
-dirLight.shadow.mapSize.set(2048, 2048);
+const shadowRes = isMobileGpu ? 2048 : 4096;
+dirLight.shadow.mapSize.set(shadowRes, shadowRes);
 dirLight.shadow.camera.near = 1;
-dirLight.shadow.camera.far = 200;
-const d = 62;
+dirLight.shadow.camera.far = 220;
+const d = 48;
 dirLight.shadow.camera.left = -d;
 dirLight.shadow.camera.right = d;
 dirLight.shadow.camera.top = d;
 dirLight.shadow.camera.bottom = -d;
-dirLight.shadow.bias = -0.0004;
-dirLight.shadow.normalBias = 0.03;
+dirLight.shadow.bias = -0.0003;
+dirLight.shadow.normalBias = 0.025;
+dirLight.shadow.radius = 2.5;
 scene.add(dirLight);
+scene.add(dirLight.target);
 
-// Sun & soft multi-puff atmospheric clouds
+// Cool atmospheric rim light for crisp 3D depth separation on avatars & blocks
+const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.58);
+rimLight.position.set(-45, 32, -50);
+scene.add(rimLight);
+
+// Sun with soft glowing atmospheric corona
 const sunMesh = new THREE.Mesh(
-  new THREE.SphereGeometry(5, 20, 20),
-  new THREE.MeshBasicMaterial({ color: '#fef08a' })
+  new THREE.SphereGeometry(5, 24, 24),
+  new THREE.MeshBasicMaterial({ color: '#fef9c3' })
 );
 sunMesh.position.set(60, 95, -80);
+const sunHalo = new THREE.Mesh(
+  new THREE.SphereGeometry(10.5, 20, 20),
+  new THREE.MeshBasicMaterial({ color: '#fde68a', transparent: true, opacity: 0.22, depthWrite: false })
+);
+sunMesh.add(sunHalo);
 scene.add(sunMesh);
 
 const cloudGroup = new THREE.Group();
@@ -504,29 +524,38 @@ window.addEventListener('resize', resizeViewport);
 function makeBlockMaterial(block) {
   const pbr = getBlockPBR(block);
   const nameLower = String(block.name || '').toLowerCase();
+  const isGlossy =
+    block.type === 'goal' ||
+    block.type === 'bounce' ||
+    block.type === 'spawn' ||
+    nameLower.includes('ice') ||
+    nameLower.includes('neon') ||
+    nameLower.includes('crystal');
   const opts = {
     color: block.color || '#3b82f6',
     map: pbr.map,
     bumpMap: pbr.bumpMap,
-    bumpScale: pbr.bumpScale,
+    bumpScale: pbr.bumpScale * 1.25,
     roughness: pbr.roughness,
     metalness: pbr.metalness,
-    envMapIntensity: 1.05
+    envMapIntensity: 1.28,
+    clearcoat: isGlossy ? 0.65 : 0.08,
+    clearcoatRoughness: isGlossy ? 0.18 : 0.55
   };
   if (block.type === 'hazard') {
     opts.emissive = nameLower.includes('laser') ? '#ef4444' : '#991b1b';
-    opts.emissiveIntensity = nameLower.includes('laser') ? 1.15 : 0.72;
+    opts.emissiveIntensity = nameLower.includes('laser') ? 1.25 : 0.78;
   } else if (block.type === 'bounce') {
     opts.emissive = '#ca8a04';
-    opts.emissiveIntensity = 0.42;
+    opts.emissiveIntensity = 0.48;
   } else if (block.type === 'goal') {
     opts.emissive = '#d97706';
-    opts.emissiveIntensity = 0.52;
+    opts.emissiveIntensity = 0.58;
   } else if (block.type === 'spawn') {
     opts.emissive = '#0284c7';
-    opts.emissiveIntensity = 0.3;
+    opts.emissiveIntensity = 0.34;
   }
-  return new THREE.MeshStandardMaterial(opts);
+  return new THREE.MeshPhysicalMaterial(opts);
 }
 
 function disposeMeshTree(root) {
@@ -2694,6 +2723,15 @@ function animate(now) {
         }
       }
     }
+  }
+
+  // Keep directional shadow frustum centered on player across long multi-level courses
+  if (state.localAvatar) {
+    const sx = state.physics.pos[0];
+    const sz = state.physics.pos[2];
+    dirLight.position.set(sx + 35, 65, sz + 30);
+    dirLight.target.position.set(sx, 0, sz);
+    dirLight.target.updateMatrixWorld();
   }
 
   renderer.render(scene, camera);

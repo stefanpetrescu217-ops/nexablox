@@ -21,7 +21,7 @@ function makeCanvasTexture(key, size, drawFn, repeatX = 1, repeatY = 1, isColor 
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeatX, repeatY);
-  tex.anisotropy = 8;
+  tex.anisotropy = 16;
   tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   textureCache.set(fullKey, tex);
   return tex;
